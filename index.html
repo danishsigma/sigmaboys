@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Exness Style Trading - AI Edition</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #0b0e11; color: #e2e8f0; overflow-x: hidden; }
+        .exness-dark { background-color: #161a1e; }
+        .btn-buy { background-color: #2ebd85; }
+        .btn-sell { background-color: #f6465d; }
+        .news-item { border-left: 3px solid #f0b90b; }
+        .pending-news { animation: pulse 2s infinite; border-left-color: #64748b; }
+        @keyframes pulse { 0% { opacity: 0.6; } 50% { opacity: 1; } 100% { opacity: 0.6; } }
+        .bot-active { border: 2px solid #3b82f6; box-shadow: 0 0 15px rgba(59, 130, 246, 0.5); }
+        .custom-scroll::-webkit-scrollbar { width: 4px; }
+        .custom-scroll::-webkit-scrollbar-thumb { background: #334155; }
+    </style>
+</head>
+<body class="h-screen flex flex-col">
+
+    <!-- Header / Navbar -->
+    <nav class="exness-dark border-b border-slate-800 p-4 flex justify-between items-center">
+        <div class="flex items-center gap-6">
+            <h1 class="text-yellow-500 font-bold text-xl">EX-SIMULATOR <span class="text-[10px] bg-yellow-500 text-black px-1 rounded">PRO</span></h1>
+            <div class="flex gap-4 text-xs font-semibold uppercase tracking-wider text-slate-400">
+                <div class="flex flex-col">
+                    <span>Balance</span>
+                    <span id="balance-display" class="text-white">$10,000.00</span>
+                </div>
+                <div class="flex flex-col">
+                    <span>Equity</span>
+                    <span id="equity-display" class="text-blue-400">$10,000.00</span>
+                </div>
+            </div>
+        </div>
+        <div class="flex items-center gap-4">
+            <button onclick="topUp()" class="bg-blue-600 hover:bg-blue-500 text-white px-4 py-1.5 rounded-full text-xs font-bold transition">
+                + ISI SALDO ($10K)
+            </button>
+            <select id="asset-selector" onchange="changeAsset()" class="bg-slate-800 text-sm p-2 rounded border border-slate-700 outline-none">
+                <option value="AAPL">Apple (AAPL)</option>
+                <option value="GOLD">Gold (XAU/USD)</option>
+                <option value="BTC">Bitcoin (BTC/USD)</option>
+                <option value="TSLA">Tesla (TSLA)</option>
+            </select>
+        </div>
+    </nav>
+
+    <main class="flex flex-1 overflow-hidden">
+        <!-- Chart Area -->
+        <div class="flex-1 flex flex-col p-4 relative">
+            <div class="flex justify-between items-center mb-4">
+                <h2 id="current-asset-name" class="text-lg font-bold">Apple Inc.</h2>
+                <div class="flex items-center gap-4">
+                    <div id="ai-status-badge" class="hidden flex items-center gap-2 bg-blue-500/20 text-blue-400 px-3 py-1 rounded-full text-[10px] font-bold border border-blue-500/50">
+                        <span class="relative flex h-2 w-2">
+                            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
+                            <span class="relative inline-flex rounded-full h-2 w-2 bg-blue-500"></span>
+                        </span>
+                        AI BOT TRADING AKTIF
+                    </div>
+                    <div class="text-2xl font-mono font-bold" id="live-price-big">$150.00</div>
+                </div>
+            </div>
+            
+            <div class="flex-1 bg-[#161a1e] rounded-lg p-2 border border-slate-800">
+                <canvas id="mainChart"></canvas>
+            </div>
+            
+            <!-- Open Positions -->
+            <div class="h-1/3 mt-4 exness-dark rounded-t-lg border-t border-x border-slate-800 overflow-hidden flex flex-col">
+                <div class="flex bg-slate-800/50 text-[10px] font-bold uppercase p-2 border-b border-slate-700 text-slate-400">
+                    <div class="w-1/4">Order / Aset</div>
+                    <div class="w-1/4">Entry / Qty</div>
+                    <div class="w-1/4">Profit/Loss ($)</div>
+                    <div class="w-1/4 text-right">Aksi</div>
+                </div>
+                <div id="positions-container" class="flex-1 overflow-y-auto custom-scroll text-sm"></div>
+            </div>
+        </div>
+
+        <!-- Trading Terminal -->
+        <div class="w-80 exness-dark border-l border-slate-800 p-5 flex flex-col gap-6">
+            
+            <!-- AI Bot Toggle -->
+            <div id="bot-panel" class="p-4 bg-blue-600/10 border border-blue-500/30 rounded-xl">
+                <div class="flex justify-between items-center mb-2">
+                    <h3 class="text-xs font-bold text-blue-400 uppercase">AI Auto-Trading Bot</h3>
+                    <label class="relative inline-flex items-center cursor-pointer">
+                        <input type="checkbox" id="bot-toggle" class="sr-only peer" onchange="toggleBot()">
+                        <div class="w-11 h-6 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
+                    </label>
+                </div>
+                <p class="text-[10px] text-slate-400">Bot akan otomatis membuka posisi berdasarkan berita ekonomi terbaru dengan risiko terukur.</p>
+            </div>
+
+            <div>
+                <label class="text-[10px] text-slate-500 font-bold uppercase tracking-widest">Leverage</label>
+                <select id="leverage-select" class="w-full bg-slate-800 p-2 mt-1 rounded text-sm outline-none border border-slate-700">
+                    <option value="1">1:1</option>
+                    <option value="10">1:10</option>
+                    <option value="100" selected>1:100</option>
+                    <option value="500">1:500</option>
+                </select>
+            </div>
+
+            <div>
+                <label class="text-[10px] text-slate-500 font-bold uppercase tracking-widest">Lots / Quantity</label>
+                <input type="number" id="trade-qty" value="0.10" step="0.01" class="w-full bg-slate-800 p-3 mt-1 rounded text-lg font-bold outline-none border border-slate-700 focus:border-yellow-500">
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+                <button onclick="placeOrder('SELL')" class="btn-sell p-4 rounded font-bold hover:opacity-90">SELL</button>
+                <button onclick="placeOrder('BUY')" class="btn-buy p-4 rounded font-bold hover:opacity-90">BUY</button>
+            </div>
+
+            <hr class="border-slate-800">
+
+            <!-- News Feed -->
+            <div class="flex-1 flex flex-col min-h-0">
+                <h3 class="text-xs font-bold text-slate-500 mb-2 uppercase">Ekonomi & News</h3>
+                <div id="news-feed" class="flex-1 overflow-y-auto custom-scroll space-y-3"></div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Notification -->
+    <div id="notification" class="fixed top-4 right-4 bg-slate-800 border border-slate-700 p-4 rounded shadow-2xl translate-x-[120%] transition-transform duration-500 z-50">
+        <div class="flex items-center gap-3">
+            <span id="notif-icon">🔔</span>
+            <p id="notif-text" class="text-sm font-bold"></p>
+        </div>
+    </div>
+
+    <script>
+        const assets = {
+            AAPL: { name: "Apple Inc.", basePrice: 150, volatility: 0.5 },
+            GOLD: { name: "XAU/USD (Gold)", basePrice: 2150, volatility: 2.0 },
+            BTC: { name: "Bitcoin / USD", basePrice: 65000, volatility: 150 },
+            TSLA: { name: "Tesla Motors", basePrice: 180, volatility: 1.2 }
+        };
+
+        const newsData = [
+            { title: "Inflasi Turun Drastis!", impact: 2.0, text: "Suku bunga diprediksi akan segera dipotong." },
+            { title: "Krisis Bank Kembali Terjadi", impact: -2.5, text: "Investor panik, harga saham anjlok." },
+            { title: "Laporan Laba Tahunan Rekor", impact: 1.5, text: "Profit perusahaan naik 40% tahun ini." },
+            { title: "Kebijakan Pajak Baru Diterapkan", impact: -0.8, text: "Beban perusahaan meningkat tipis." },
+            { title: "Eksplorasi Ruang Angkasa Berhasil", impact: 1.2, text: "Sentimen teknologi melambung tinggi." }
+        ];
+
+        let state = {
+            currentAsset: 'AAPL',
+            balance: 10000,
+            equity: 10000,
+            prices: [],
+            positions: [],
+            sentiment: 0,
+            activeNews: [],
+            isBotActive: false
+        };
+
+        const ctx = document.getElementById('mainChart').getContext('2d');
+        state.prices = Array(60).fill(assets[state.currentAsset].basePrice);
+        
+        const chart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: Array(60).fill(''),
+                datasets: [{
+                    data: state.prices,
+                    borderColor: '#2ebd85',
+                    borderWidth: 2,
+                    pointRadius: 0,
+                    fill: true,
+                    backgroundColor: 'rgba(46, 189, 133, 0.05)',
+                    tension: 0.1
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: { 
+                    y: { position: 'right', grid: { color: '#2b3139' }, ticks: { color: '#848e9c' } },
+                    x: { display: false }
+                },
+                plugins: { legend: { display: false } },
+                animation: false
+            }
+        });
+
+        function updateMarket() {
+            const asset = assets[state.currentAsset];
+            const lastPrice = state.prices[state.prices.length - 1];
+            
+            let noise = (Math.random() - 0.5) * asset.volatility;
+            let trend = state.sentiment * (asset.volatility * 0.5);
+            
+            const newPrice = Math.max(0.1, lastPrice + noise + trend);
+            state.prices.push(newPrice);
+            state.prices.shift();
+
+            chart.data.datasets[0].data = state.prices;
+            chart.data.datasets[0].borderColor = newPrice >= lastPrice ? '#2ebd85' : '#f6465d';
+            chart.update();
+
+            document.getElementById('live-price-big').innerText = `$${newPrice.toLocaleString(undefined, {minimumFractionDigits: 2})}`;
+
+            calculateEquity();
+            updatePositionsUI();
+            checkForceClose();
+        }
+
+        function calculatePNL(pos, currentPrice) {
+            const diff = pos.type === 'BUY' ? (currentPrice - pos.entryPrice) : (pos.entryPrice - currentPrice);
+            return diff * pos.qty;
+        }
+
+        function calculateEquity() {
+            const currentPrice = state.prices[state.prices.length - 1];
+            let unrealizedPNL = 0;
+            let totalMargin = 0;
+
+            state.positions.forEach(pos => {
+                unrealizedPNL += calculatePNL(pos, currentPrice);
+                totalMargin += pos.margin;
+            });
+
+            state.equity = state.balance + totalMargin + unrealizedPNL;
+            
+            document.getElementById('balance-display').innerText = `$${Math.max(0, state.balance).toLocaleString(undefined, {minimumFractionDigits: 2})}`;
+            document.getElementById('equity-display').innerText = `$${state.equity.toLocaleString(undefined, {minimumFractionDigits: 2})}`;
+            document.getElementById('equity-display').className = state.equity >= 0 ? 'text-blue-400' : 'text-red-500 font-bold';
+        }
+
+        function checkForceClose() {
+            // Jika Equity < 0, Force Close SEMUA posisi dan saldo sisa 0
+            if (state.equity <= 0 && state.positions.length > 0) {
+                state.positions = [];
+                state.balance = 0;
+                state.equity = 0;
+                notify("FORCE CLOSE! Equity Anda Habis.", "🛑");
+            }
+        }
+
+        function spawnNews() {
+            const news = newsData[Math.floor(Math.random() * newsData.length)];
+            const newsId = Date.now();
+            
+            const newsObj = { ...news, id: newsId, status: 'pending', countdown: 10 };
+            state.activeNews.unshift(newsObj);
+            renderNews();
+
+            const timer = setInterval(() => {
+                const item = state.activeNews.find(n => n.id === newsId);
+                if (item && item.countdown > 0) {
+                    item.countdown--;
+                    renderNews();
+                } else if (item) {
+                    item.status = 'active';
+                    state.sentiment += item.impact;
+                    renderNews();
+                    
+                    // AI BOT LOGIC: Bertindak saat berita aktif
+                    if (state.isBotActive) {
+                        aiBotAct(item);
+                    }
+
+                    setTimeout(() => {
+                        state.sentiment -= item.impact;
+                        state.activeNews = state.activeNews.filter(n => n.id !== newsId);
+                        renderNews();
+                    }, 12000);
+                    clearInterval(timer);
+                } else {
+                    clearInterval(timer);
+                }
+            }, 1000);
+        }
+
+        function renderNews() {
+            const container = document.getElementById('news-feed');
+            container.innerHTML = state.activeNews.map(n => `
+                <div class="news-item p-3 bg-slate-800/40 rounded ${n.status === 'pending' ? 'pending-news' : ''}">
+                    <div class="flex justify-between items-center mb-1 text-[9px] font-bold">
+                        <span class="${n.status === 'pending' ? 'text-slate-400' : 'text-yellow-500'}">
+                            ${n.status === 'pending' ? `MENUNGGU: ${n.countdown}s` : 'BERITA AKTIF'}
+                        </span>
+                    </div>
+                    <h4 class="text-xs font-bold">${n.title}</h4>
+                    <p class="text-[10px] text-slate-400 mt-1">${n.text}</p>
+                </div>
+            `).join('');
+        }
+
+        function placeOrder(type, customQty = null) {
+            const qty = customQty || parseFloat(document.getElementById('trade-qty').value);
+            const lev = parseInt(document.getElementById('leverage-select').value);
+            const currentPrice = state.prices[state.prices.length - 1];
+            const executionPrice = type === 'BUY' ? currentPrice + 0.05 : currentPrice - 0.05;
+
+            const marginRequired = (executionPrice * qty) / lev;
+
+            if (marginRequired > state.balance) {
+                if(!customQty) notify("Saldo tidak cukup!", "❌");
+                return;
+            }
+
+            state.balance -= marginRequired;
+            state.positions.push({
+                id: Date.now(),
+                asset: state.currentAsset,
+                type,
+                qty,
+                leverage: lev,
+                entryPrice: executionPrice,
+                margin: marginRequired
+            });
+            if(!customQty) notify(`${type} Berhasil di $${executionPrice.toFixed(2)}`, "✅");
+        }
+
+        function closePosition(id) {
+            const pos = state.positions.find(p => p.id === id);
+            if (!pos) return;
+
+            const currentPrice = state.prices[state.prices.length - 1];
+            const pnl = calculatePNL(pos, currentPrice);
+
+            state.balance += pos.margin + pnl;
+            state.positions = state.positions.filter(p => p.id !== id);
+            notify(`Posisi ditutup: $${pnl.toFixed(2)}`, "💰");
+        }
+
+        function topUp() {
+            state.balance += 10000;
+            notify("Saldo Ditambahkan +$10,000", "💵");
+        }
+
+        function toggleBot() {
+            state.isBotActive = document.getElementById('bot-toggle').checked;
+            document.getElementById('ai-status-badge').classList.toggle('hidden', !state.isBotActive);
+            document.getElementById('bot-panel').classList.toggle('bot-active', state.isBotActive);
+            notify(state.isBotActive ? "AI BOT DIAKTIFKAN" : "AI BOT DIMATIKAN", "🤖");
+        }
+
+        function aiBotAct(news) {
+            // Bot menganalisis dampak berita
+            const type = news.impact > 0 ? 'BUY' : 'SELL';
+            // Bot menggunakan 20% dari saldo tersedia untuk trading
+            const riskAmount = state.balance * 0.2;
+            const price = state.prices[state.prices.length - 1];
+            const lev = 100; // Bot suka leverage tinggi
+            const qty = (riskAmount * lev) / price;
+
+            if (qty > 0) {
+                placeOrder(type, qty.toFixed(2));
+                notify(`AI BOT: Membuka ${type} karena ${news.title}`, "🤖");
+                
+                // Bot juga pintar, dia akan tutup setelah profit 2% atau rugi 1%
+                const targetPosId = state.positions[state.positions.length - 1].id;
+                const botInterval = setInterval(() => {
+                    const pos = state.positions.find(p => p.id === targetPosId);
+                    if (!pos) { clearInterval(botInterval); return; }
+                    
+                    const pnl = calculatePNL(pos, state.prices[state.prices.length - 1]);
+                    if (pnl > (pos.margin * 0.1) || pnl < -(pos.margin * 0.05)) {
+                        closePosition(pos.id);
+                        notify(`AI BOT: Profit Taking / Cut Loss.`, "🤖");
+                        clearInterval(botInterval);
+                    }
+                }, 2000);
+            }
+        }
+
+        function updatePositionsUI() {
+            const container = document.getElementById('positions-container');
+            const currentPrice = state.prices[state.prices.length - 1];
+            
+            if (state.positions.length === 0) {
+                container.innerHTML = `<div class="p-10 text-center text-slate-600">Tidak ada posisi</div>`;
+                return;
+            }
+
+            container.innerHTML = state.positions.map(pos => {
+                const pnl = calculatePNL(pos, currentPrice);
+                return `
+                    <div class="flex p-3 border-b border-slate-800 items-center">
+                        <div class="w-1/4">
+                            <span class="font-bold ${pos.type === 'BUY' ? 'text-green-400' : 'text-red-400'}">${pos.type}</span>
+                            <span class="text-[9px] block text-slate-500">${pos.asset} x${pos.leverage}</span>
+                        </div>
+                        <div class="w-1/4">
+                            <div class="font-bold">$${pos.entryPrice.toFixed(2)}</div>
+                            <div class="text-[9px] text-slate-500">Qty: ${pos.qty}</div>
+                        </div>
+                        <div class="w-1/4 font-bold ${pnl >= 0 ? 'text-green-400' : 'text-red-400'}">
+                            ${pnl >= 0 ? '+' : ''}${pnl.toFixed(2)}
+                        </div>
+                        <div class="w-1/4 text-right">
+                            <button onclick="closePosition(${pos.id})" class="bg-slate-700 hover:bg-slate-600 px-3 py-1 rounded text-[10px]">CLOSE</button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function changeAsset() {
+            state.currentAsset = document.getElementById('asset-selector').value;
+            state.prices = Array(60).fill(assets[state.currentAsset].basePrice);
+            document.getElementById('current-asset-name').innerText = assets[state.currentAsset].name;
+            chart.data.datasets[0].data = state.prices;
+            chart.update();
+        }
+
+        function notify(text, icon) {
+            const n = document.getElementById('notification');
+            document.getElementById('notif-icon').innerText = icon;
+            document.getElementById('notif-text').innerText = text;
+            n.style.transform = 'translateX(0)';
+            setTimeout(() => n.style.transform = 'translateX(120%)', 3000);
+        }
+
+        window.onload = () => {
+            setInterval(updateMarket, 1000);
+            setInterval(spawnNews, 18000);
+            spawnNews();
+        };
+    </script>
+</body>
+</html>
